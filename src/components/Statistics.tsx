@@ -53,33 +53,47 @@ const Statistics: React.FC<StatisticsProps> = ({ history, players, onSelectPlaye
   // Attendance per SPEELAVOND (sessie)
   // ============================
   // VERVANG DIT IN Statistics.tsx
+
 const { playerGames, totalSessions, minGames } = useMemo(() => {
   const playerGamesMap = new Map<number, number>();
-  
-  // FILTER: Alleen sessies met resultaten tellen mee (net als in PrintView)
-  const validSessions = history.filter(s => 
-    (s.round1Results?.length || 0) > 0 || (s.round2Results?.length || 0) > 0
-  );
 
-  validSessions.forEach((session) => {
-    const attendingIds = new Set<number>();
-    const r1 = getTeamsR1(session);
-    r1.flat().forEach((p) => attendingIds.add(p.id));
-    const r2 = getTeamsR2(session);
-    r2.flat().forEach((p) => attendingIds.add(p.id));
+  // Sessies met resultaten groeperen per kalenderdatum
+  const sessionsByDate = new Map<string, Set<number>>();
 
+  history.forEach((session) => {
+    const hasResults =
+      (session.round1Results?.length || 0) > 0 ||
+      (session.round2Results?.length || 0) > 0;
+
+    if (!hasResults) return;
+
+    const date = session.date.slice(0, 10);
+
+    if (!sessionsByDate.has(date)) {
+      sessionsByDate.set(date, new Set<number>());
+    }
+
+    const attendingIds = sessionsByDate.get(date)!;
+
+    getTeamsR1(session).flat().forEach((p) => attendingIds.add(p.id));
+    getTeamsR2(session).flat().forEach((p) => attendingIds.add(p.id));
+  });
+
+  sessionsByDate.forEach((attendingIds) => {
     attendingIds.forEach((id) => {
       playerGamesMap.set(id, (playerGamesMap.get(id) || 0) + 1);
     });
   });
 
-  const sessionsCount = validSessions.length;
+  const sessionsCount = sessionsByDate.size;
+
   return {
     playerGames: playerGamesMap,
     totalSessions: sessionsCount,
-    minGames: Math.max(1, Math.round(sessionsCount / 2)),
+    minGames: Math.max(1, Math.ceil(sessionsCount / 2)),
   };
 }, [history]);
+
 
   // ============================
   // Matches per speler
