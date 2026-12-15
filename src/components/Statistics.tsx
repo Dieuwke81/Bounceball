@@ -276,15 +276,40 @@ const { playerGames, totalSessions, minGames } = useMemo(() => {
       .sort((a, b) => b.count - a.count || a.playerId - b.playerId);
   }, [playerGames, totalSessions]);
 
-  const attendanceHistory = useMemo(() => {
-    if (!history) return [];
-    return history
-      .map((session) => ({
-        date: session.date,
-        count: getTeamsR1(session).flat().length || 0,
-      }))
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [history]);
+  
+const attendanceHistory = useMemo(() => {
+  const playersByDate = new Map<string, Set<number>>();
+
+  history.forEach((session) => {
+    const hasResults =
+      (session.round1Results?.length || 0) > 0 ||
+      (session.round2Results?.length || 0) > 0;
+
+    if (!hasResults) return;
+
+    const date = session.date.slice(0, 10);
+
+    if (!playersByDate.has(date)) {
+      playersByDate.set(date, new Set<number>());
+    }
+
+    const attending = playersByDate.get(date)!;
+
+    getTeamsR1(session).flat().forEach((p) => attending.add(p.id));
+    getTeamsR2(session).flat().forEach((p) => attending.add(p.id));
+  });
+
+  return Array.from(playersByDate.entries())
+    .map(([date, players]) => ({
+      date,
+      count: players.size,
+    }))
+    .sort(
+      (a, b) =>
+        new Date(a.date).getTime() - new Date(b.date).getTime()
+    );
+}, [history]);
+
 
   const goalDifferenceHistory = useMemo(() => {
   
