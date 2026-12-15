@@ -667,28 +667,134 @@ setHistory(data.history);
     } catch (e: any) { showNotification(`Fout: ${e.message}`, 'error'); }
   };
 
-  const handleSaveRound1 = (matches: Match[]) => {
-    const results = matches.map((m, i) => ({ ...m, team1Goals: goalScorers[`${i}-team1`] || [], team2Goals: goalScorers[`${i}-team2`] || [] }));
-    setRound1Results(results);
-    const teamPoints = teams.map((_, i) => ({ teamIndex: i, points: 0, goalDifference: 0, goalsFor: 0 }));
-    results.forEach((r) => {
-      const s1 = r.team1Goals.reduce((s, g) => s + Number(g.count), 0);
-      const s2 = r.team2Goals.reduce((s, g) => s + Number(g.count), 0);
-      const t1 = teamPoints.find((t) => t.teamIndex === r.team1Index)!;
-      const t2 = teamPoints.find((t) => t.teamIndex === r.team2Index)!;
-      t1.goalDifference += s1 - s2; t1.goalsFor += s1; t2.goalDifference += s2 - s1; t2.goalsFor += s2;
-      if (s1 > s2) t1.points += 3; else if (s2 > s1) t2.points += 3; else { t1.points += 1; t2.points += 1; }
-    });
-    teamPoints.sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
-    const newPairings: Match[] = []; const avail = [...teamPoints];
-    while (avail.length) {
-      const tA = avail.shift()!;
-      let bIdx = avail.findIndex(tB => !results.some(m => (m.team1Index === tA.teamIndex && m.team2Index === tB.teamIndex) || (m.team1Index === tB.teamIndex && m.team2Index === tA.teamIndex)));
-      if (bIdx === -1) bIdx = 0;
-      const tB = avail.splice(bIdx, 1)[0]; if (tB) newPairings.push({ team1Index: tA.teamIndex, team2Index: tB.teamIndex });
+  
+const handleSaveRound1 = (matches: Match[]) => {
+  const results = matches.map((m, i) => ({
+    ...m,
+    team1Goals: goalScorers[`${i}-team1`] || [],
+    team2Goals: goalScorers[`${i}-team2`] || [],
+  }));
+
+  setRound1Results(results);
+
+  // Ranglijst opbouwen
+  const teamPoints = teams.map((team, i) => ({
+    teamIndex: i,
+    points: 0,
+    goalDifference: 0,
+    goalsFor: 0,
+    averageRating: calcTeamAvg(team),
+  }));
+
+  results.forEach((r) => {
+    const s1 = r.team1Goals.reduce(
+      (sum, g) => sum + Number(g.count),
+      0
+    );
+    const s2 = r.team2Goals.reduce(
+      (sum, g) => sum + Number(g.count),
+      0
+    );
+
+    const t1 = teamPoints.find(
+      (t) => t.teamIndex === r.team1Index
+    );
+    const t2 = teamPoints.find(
+      (t) => t.teamIndex === r.team2Index
+    );
+
+    if (!t1 || !t2) return;
+
+    t1.goalDifference += s1 - s2;
+    t1.goalsFor += s1;
+
+    t2.goalDifference += s2 - s1;
+    t2.goalsFor += s2;
+
+    if (s1 > s2) {
+      t1.points += 3;
+    } else if (s2 > s1) {
+      t2.points += 3;
+    } else {
+      t1.points += 1;
+      t2.points += 1;
     }
-    setRound2Pairings(newPairings); setGoalScorers({}); setCurrentRound(2);
+  });
+
+  // Ranglijst:
+  // 1. Punten
+  // 2. Doelsaldo
+  // 3. Gemaakte doelpunten
+  // 4. Gemiddelde teamrating
+  teamPoints.sort(
+    (a, b) =>
+      b.points - a.points ||
+      b.goalDifference - a.goalDifference ||
+      b.goalsFor - a.goalsFor ||
+      b.averageRating - a.averageRating
+  );
+
+  // Alle koppelingen zoeken waarbij geen rematch plaatsvindt.
+  // Eerst proberen we de hoogst geplaatste teams tegen elkaar
+  // te laten spelen, daarna steeds verder naar beneden.
+  const hasPlayedBefore = (a: number, b: number) =>
+    results.some(
+      (m) =>
+        (m.team1Index === a && m.team2Index === b) ||
+        (m.team1Index === b && m.team2Index === a)
+    );
+
+  const findPairings = (
+    remaining: typeof teamPoints
+  ): Match[] | null => {
+    if (remaining.length === 0) return [];
+
+    const first = remaining[0];
+
+    // Probeer tegenstanders in ranglijstvolgorde.
+    for (let i = 1; i < remaining.length; i++) {
+      const opponent = remaining[i];
+
+      if (hasPlayedBefore(first.teamIndex, opponent.teamIndex)) {
+        continue;
+      }
+
+      const rest = remaining.filter(
+        (_, index) => index !== 0 && index !== i
+      );
+
+      const restPairings = findPairings(rest);
+
+      if (restPairings !== null) {
+        return [
+          {
+            team1Index: first.teamIndex,
+            team2Index: opponent.teamIndex,
+          },
+          ...restPairings,
+        ];
+      }
+    }
+
+    // Geen geldige indeling gevonden zonder rematches.
+    return null;
   };
+
+  const newPairings = findPairings(teamPoints);
+
+  if (newPairings === null) {
+    showNotification(
+      'Er is geen volledige indeling mogelijk zonder rematches. De tweede ronde is niet automatisch ingedeeld.',
+      'error'
+    );
+    return;
+  }
+
+  setRound2Pairings(newPairings);
+  setGoalScorers({});
+  setCurrentRound(2);
+};
+
 
   const handleRegenerateTeamsForR2 = async () => {
     if (!originalTeams) return; setActionInProgress('regeneratingTeams');
