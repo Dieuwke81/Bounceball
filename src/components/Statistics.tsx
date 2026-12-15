@@ -309,7 +309,6 @@ const attendanceHistory = useMemo(() => {
 }, [history]);
 
 
-  const goalDifferenceHistory = useMemo(() => {
   
 const goalDifferenceHistory = useMemo(() => {
   if (!history || history.length === 0) return [];
