@@ -287,27 +287,58 @@ const { playerGames, totalSessions, minGames } = useMemo(() => {
   }, [history]);
 
   const goalDifferenceHistory = useMemo(() => {
-    if (!history || history.length === 0) return [];
+  
+const goalDifferenceHistory = useMemo(() => {
+  if (!history || history.length === 0) return [];
 
-    return history
-      .map((session) => {
-        const allMatches = [...(session.round1Results || []), ...(session.round2Results || [])];
-        if (allMatches.length === 0) return null;
+  // Verzamel alle wedstrijden per kalenderdatum
+  const matchesByDate = new Map<
+    string,
+    { totalDifference: number; matchCount: number }
+  >();
 
-        const totalDifference = allMatches.reduce((total, match) => {
-          const s1 = teamGoals(match.team1Goals);
-          const s2 = teamGoals(match.team2Goals);
-          return total + Math.abs(s1 - s2);
-        }, 0);
+  history.forEach((session) => {
+    const allMatches = [
+      ...(session.round1Results || []),
+      ...(session.round2Results || []),
+    ];
 
-        return {
-          date: session.date,
-          avgDiff: totalDifference / allMatches.length,
-        };
-      })
-      .filter((item): item is { date: string; avgDiff: number } => item !== null)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [history]);
+    if (allMatches.length === 0) return;
+
+    const date = session.date.slice(0, 10);
+
+    if (!matchesByDate.has(date)) {
+      matchesByDate.set(date, {
+        totalDifference: 0,
+        matchCount: 0,
+      });
+    }
+
+    const day = matchesByDate.get(date)!;
+
+    allMatches.forEach((match) => {
+      const s1 = teamGoals(match.team1Goals);
+      const s2 = teamGoals(match.team2Goals);
+
+      day.totalDifference += Math.abs(s1 - s2);
+      day.matchCount += 1;
+    });
+  });
+
+  return Array.from(matchesByDate.entries())
+    .map(([date, day]) => ({
+      date,
+      avgDiff:
+        day.matchCount > 0
+          ? day.totalDifference / day.matchCount
+          : 0,
+    }))
+    .sort(
+      (a, b) =>
+        new Date(a.date).getTime() - new Date(b.date).getTime()
+    );
+}, [history]);
+
 
   const bestDefenseForDisplay = useMemo(() => {
     if (!defenseKeepersOnly) return bestDefense;
