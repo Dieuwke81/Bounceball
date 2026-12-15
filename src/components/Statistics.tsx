@@ -282,10 +282,10 @@ const attendanceHistory = useMemo(() => {
 
   history.forEach((session) => {
     const hasResults =
-      (session.round1Results?.length || 0) > 0 ||
-      (session.round2Results?.length || 0) > 0;
+      (session.round1Results?.length ?? 0) > 0 ||
+      (session.round2Results?.length ?? 0) > 0;
 
-    if (!hasResults) return;
+    if (!hasResults || !session.date) return;
 
     const date = session.date.slice(0, 10);
 
@@ -295,6 +295,7 @@ const attendanceHistory = useMemo(() => {
 
     const attending = playersByDate.get(date)!;
 
+    // Iedereen die in de teams staat, telt als aanwezig.
     getTeamsR1(session).flat().forEach((p) => attending.add(p.id));
     getTeamsR2(session).flat().forEach((p) => attending.add(p.id));
   });
@@ -304,10 +305,7 @@ const attendanceHistory = useMemo(() => {
       date,
       count: players.size,
     }))
-    .sort(
-      (a, b) =>
-        new Date(a.date).getTime() - new Date(b.date).getTime()
-    );
+    .sort((a, b) => a.date.localeCompare(b.date));
 }, [history]);
 
 
